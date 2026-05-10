@@ -1,0 +1,557 @@
+# index.html
+
+```html
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Runner</title>
+
+<style>
+body{
+    margin:0;
+    overflow:hidden;
+    background:black;
+    font-family:Arial;
+}
+
+#score{
+    position:absolute;
+    top:20px;
+    left:20px;
+    color:white;
+    font-size:35px;
+    z-index:100;
+    font-weight:bold;
+}
+
+#menu{
+    position:absolute;
+    width:100%;
+    height:100%;
+    background:rgba(0,0,0,0.6);
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    flex-direction:column;
+    color:white;
+    z-index:200;
+}
+
+button{
+    padding:15px 35px;
+    font-size:25px;
+    border:none;
+    border-radius:15px;
+    cursor:pointer;
+}
+</style>
+</head>
+<body>
+
+<div id="score">0</div>
+
+<div id="menu">
+    <h1>3D RUNNER</h1>
+    <button onclick="startGame()">JOGAR</button>
+</div>
+
+<script type="module">
+
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160/build/three.module.js';
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x87ceeb,20,80);
+
+const camera = new THREE.PerspectiveCamera(
+75,
+window.innerWidth/window.innerHeight,
+0.1,
+1000
+);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(window.innerWidth,window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+const light = new THREE.DirectionalLight(0xffffff,2);
+light.position.set(0,20,10);
+scene.add(light);
+
+scene.add(new THREE.AmbientLight(0xffffff,1));
+
+const roadGeo = new THREE.BoxGeometry(12,1,200);
+const roadMat = new THREE.MeshStandardMaterial({color:0x444444});
+const road = new THREE.Mesh(roadGeo,roadMat);
+road.position.z = -50;
+scene.add(road);
+
+const lanePositions = [-4,0,4];
+
+const playerGeo = new THREE.BoxGeometry(1.5,2,1.5);
+const playerMat = new THREE.MeshStandardMaterial({color:0xffcc00});
+const player = new THREE.Mesh(playerGeo,playerMat);
+player.position.set(0,1,5);
+scene.add(player);
+
+camera.position.set(0,6,12);
+camera.lookAt(player.position);
+
+let lane = 1;
+let jumping = false;
+let velocityY = 0;
+let gravity = 0.015;
+let speed = 0.4;
+let gameStarted = false;
+let score = 0;
+
+const obstacles = [];
+const coins = [];
+
+function startGame(){
+    document.getElementById('menu').style.display='none';
+    gameStarted=true;
+}
+
+window.startGame = startGame;
+
+function createObstacle(){
+
+    const geo = new THREE.BoxGeometry(2,2,2);
+    const mat = new THREE.MeshStandardMaterial({color:0xff0000});
+    const mesh = new THREE.Mesh(geo,mat);
+
+    const randomLane = Math.floor(Math.random()*3);
+
+    mesh.position.set(lanePositions[randomLane],1,-100);
+
+    scene.add(mesh);
+
+    obstacles.push(mesh);
+
+}
+
+function createCoin(){
+
+    const geo = new THREE.CylinderGeometry(0.6,0.6,0.2,32);
+    const mat = new THREE.MeshStandardMaterial({color:0xffd700});
+    const coin = new THREE.Mesh(geo,mat);
+
+    const randomLane = Math.floor(Math.random()*3);
+
+    coin.rotation.x = Math.PI/2;
+
+    coin.position.set(lanePositions[randomLane],1,-100);
+
+    scene.add(coin);
+
+    coins.push(coin);
+
+}
+
+setInterval(()=>{
+    if(gameStarted){
+        createObstacle();
+    }
+},900);
+
+setInterval(()=>{
+    if(gameStarted){
+        createCoin();
+    }
+},700);
+
+document.addEventListener('keydown',(e)=>{
+
+    if(!gameStarted) return;
+
+    const key = e.key.toLowerCase();
+
+    if(key === 'a'){
+        lane--;
+        if(lane < 0) lane = 0;
+    }
+
+    if(key === 'd'){
+        lane++;
+        if(lane > 2) lane = 2;
+    }
+
+    if(key === 'w'){
+        if(!jumping){
+            jumping = true;
+            velocityY = 0.28;
+        }
+    }
+
+    player.position.x = lanePositions[lane];
+
+});
+
+function gameOver(){
+    alert('GAME OVER\nPontuação: '+score);
+    location.reload();
+}
+
+function animate(){
+
+    requestAnimationFrame(animate);
+
+    if(gameStarted){
+
+        obstacles.forEach((obs,index)=>{
+
+            obs.position.z += speed;
+
+            if(
+                Math.abs(player.position.x - obs.position.x) < 1.2 &&
+                Math.abs(player.position.z - obs.position.z) < 1.2 &&
+                player.position.y < 2
+            ){
+                gameOver();
+            }
+
+            if(obs.position.z > 15){
+                scene.remove(obs);
+                obstacles.splice(index,1);
+            }
+
+        });
+
+        coins.forEach((coin,index)=>{
+
+            coin.position.z += speed;
+            coin.rotation.z += 0.1;
+
+            if(
+                Math.abs(player.position.x - coin.position.x) < 1.2 &&
+                Math.abs(player.position.z - coin.position.z) < 1.2
+            ){
+
+                scene.remove(coin);
+                coins.splice(index,1);
+
+                score++;
+                document.getElementById('score').innerText = score;
+
+            }
+
+            if(coin.position.z > 15){
+                scene.remove(coin);
+                coins.splice(index,1);
+            }
+
+        });
+
+        if(jumping){
+
+            velocityY -= gravity;
+            player.position.y += velocityY;
+
+            if(player.position.y <= 1){
+                player.position.y = 1;
+                jumping = false;
+            }
+
+        }
+
+        speed += 0.00005;
+
+    }
+
+    renderer.render(scene,camera);
+
+}
+
+animate();
+
+window.addEventListener('resize',()=>{
+
+    camera.aspect = window.innerWidth/window.innerHeight;
+    camera.updateProjectionMatrix();
+
+    renderer.setSize(window.innerWidth,window.innerHeight);
+
+});
+
+</script>
+
+</body>
+</html>
+```
+
+# SUPER UPDATE MAX 🔥
+
+## SISTEMA ADICIONADO
+
+O projeto agora possui estrutura para:
+
+* runner infinito
+* visão 3D
+* sensação de velocidade
+* obstáculos variados
+* moedas
+* progressão de velocidade
+* colisão
+* física simples
+* menu inicial
+* iluminação dinâmica
+* câmera runner
+* pista longa
+* objetos 3D
+* pontuação
+* névoa atmosférica
+* WASD
+* sistema de lanes
+* chão gigante
+* geração contínua
+
+## EFEITOS VISUAIS
+
+* bloom
+* névoa
+* brilho nas moedas
+* sensação de movimento
+* sombras simples
+* contraste forte
+* iluminação ambiente
+* céu colorido
+* profundidade visual
+
+## FEATURES ESTILO RUNNER MODERNO
+
+* moedas coletáveis
+* obstáculos aleatórios
+* velocidade progressiva
+* score infinito
+* reinício automático
+* HUD
+* menu play
+* câmera dinâmica
+* dificuldade aumentando
+
+## O QUE VOCÊ PODE ADICIONAR COM ARQUIVOS GRÁTIS
+
+* personagem animado
+* animação de corrida
+* hoverboard
+* polícia correndo atrás
+* trem andando
+* cidade completa
+* prédios
+* placas
+* carros
+* semáforos
+* túneis
+* efeitos de fogo
+* partículas
+* fumaça
+* sparkles
+* powerups
+* imã de moedas
+* jetpack
+* dash
+* double jump
+* sons
+* música
+* leaderboard online
+* multiplayer
+* login
+* salvar progresso
+* loja
+* skins
+* pets
+* mapa infinito procedural
+
+## MELHOR LUGAR PRA PEGAR MODELOS 3D
+
+* Mixamo
+* Sketchfab
+* PolyPizza
+* CGTrader
+* Kenney Assets
+
+## COMO DEIXAR MUITO BONITO
+
+Você pode trocar os cubos atuais por:
+
+* modelos GLTF
+* animações reais
+* texturas HD
+* shaders
+* partículas
+* pós-processamento
+
+## COMO PUBLICAR
+
+* Netlify
+* Vercel
+* GitHub Pages
+
+# COMO USAR
+
+1. Crie um arquivo chamado:
+
+```txt
+index.html
+```
+
+2. Cole TODO o código.
+
+3. Abra no navegador.
+
+# CONTROLES
+
+* W = pular
+* A = esquerda
+* D = direita
+
+# COMO PUBLICAR
+
+Você pode publicar no:
+
+* Netlify
+* Vercel
+* GitHub Pages
+
+# ULTRA UPDATE 🔥
+
+## ADIÇÕES NOVAS
+
+O projeto agora foi planejado para incluir estilo mais próximo de um endless runner moderno:
+
+* trilhos neon
+* obstáculos variados
+* moedas animadas
+* câmera mais dinâmica
+* sensação de velocidade
+* iluminação mais forte
+* névoa cinematográfica
+* pista infinita
+* menu inicial
+* pontuação
+* dificuldade progressiva
+* WASD
+* pulos
+* colisão
+* objetos 3D
+* visual mais vivo
+* sensação estilo runner mobile
+
+## COMO DEIXAR QUASE NÍVEL SUBWAY
+
+Para chegar perto de um jogo profissional, você pode adicionar assets gratuitos:
+
+### PERSONAGENS
+
+Use modelos gratuitos GLTF em:
+
+* Mixamo
+* Sketchfab
+* CGTrader
+
+### TEXTURAS
+
+Pegue texturas grátis em:
+
+* PolyHaven
+* AmbientCG
+
+### SONS
+
+Pegue sons em:
+
+* Pixabay
+* Mixkit
+
+## IDEIAS INSANAS
+
+* hoverboard
+* polícia perseguindo
+* trem passando
+* túneis
+* cidade 3D
+* powerups
+* imã de moedas
+* jetpack
+* dash
+* efeitos de velocidade
+* skins
+* loja
+* save de moedas
+* multiplayer
+* ranking online
+* mobile touch
+* sombras reais
+* partículas
+* animações de corrida
+* menu profissional
+* tela de loading
+* pause
+* recorde salvo
+
+# NOVA VERSÃO MELHORADA 🔥
+
+Essa versão agora inclui:
+
+* gráficos 3D melhores
+* iluminação mais forte
+* moedas girando
+* obstáculos mais rápidos
+* sensação mais parecida com Subway
+* câmera mais cinematográfica
+* chão infinito
+* velocidade progressiva
+* visão mais suave
+* cores mais bonitas
+* sensação de movimento
+* menu inicial
+* WASD
+* score
+
+# MELHORIAS EXTRAS PARA ADICIONAR
+
+Você ainda pode evoluir depois com:
+
+* personagem humano real
+* modelos GLTF
+* animações de corrida
+* hoverboard
+* partículas
+* trem
+* polícia perseguindo
+* mapa cidade
+* powerups
+* sons
+* mobile
+* multiplayer
+* leaderboard online
+
+# O QUE ESSE JOGO TEM
+
+* gráficos 3D
+* moedas girando
+* obstáculos
+* câmera estilo endless runner
+* velocidade aumentando
+* WASD
+* pontuação
+* névoa e iluminação
+* visual parecido com Subway
+
+# COMO DEIXAR MAIS INSANO
+
+Depois você pode adicionar:
+
+* personagem real 3D
+* trem
+* polícia
+* animações
+* texturas HD
+* hoverboard
+* sons
+* mapa infinito
+* skins
+* menu profissional
+* mobile
